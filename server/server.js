@@ -598,6 +598,10 @@ function construirPayloadMP({ pedido, orderId, token, issuer_id, payment_method_
     description: items.map((i) => `${i.id}x${i.quantity}`).join(', '),
     external_reference: orderId,
     statement_descriptor: DESCRIPTOR_TARJETA,
+    // Tiene prioridad sobre la URL del panel. source_news=webhooks evita el formato IPN, que llega sin firma.
+    ...(PUBLIC_BASE_URL.startsWith('https://')
+      ? { notification_url: `${PUBLIC_BASE_URL.replace(/\/+$/, '')}/api/mp/webhook?source_news=webhooks` }
+      : {}),
     ...(envio ? { metadata: shippingParaMetadata(envio) } : {}),
     additional_info: ap,
     ...(THREEDS_ENABLED === '1' ? { three_d_secure_mode: 'optional' } : {}),
@@ -1147,6 +1151,9 @@ app.post('/api/mp/webhook', async (req, res) => {
     const r = await fetch(`https://api.mercadopago.com/v1/payments/${dataId}`, {
       headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` },
     });
+    // 404: id que no existe (p. ej. la simulación del panel); reintentar no sirve.
+    if (r.status === 404) return res.status(200).json({ received: true, ignored: true });
+    if (!r.ok) throw new Error(`MP respondió http=${r.status}`);
     const payment = await r.json();
     const orderId = payment.external_reference;
     const pedido = orderId ? pedidosMP.get(orderId) : null;
@@ -1174,9 +1181,13 @@ app.post('/api/mp/webhook', async (req, res) => {
       }
       pedidosMP.set(orderId, pedido);
       console.log(`Webhook MP: pedido ${orderId} → ${pedido.estado} (payment ${payment.id})`);
+    } else if (payment.status === 'approved') {
+      console.warn(`Webhook MP: payment ${payment.id} aprobado sin pedido en memoria — revisar a mano.`);
     }
   } catch (err) {
     console.error('Error consultando pago en webhook MP:', err.message);
+    notificacionesMP.delete(notifId);
+    return res.status(500).json({ received: false }); // sin 200, MP reintenta
   }
 
   return res.status(200).json({ received: true });
