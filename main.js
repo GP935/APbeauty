@@ -160,7 +160,7 @@ function normalizeCart(cart) {
 // `APP_USR-TEST-...`, que no es un formato real de MP). Va expuesta en el cliente
 // a propósito; el Access Token secreto vive solo en `server/.env` del backend.
 // El backend enruta con `CHECKOUT_GATEWAY=mercadopago` (env, no geo-IP).
-const MP_PUBLIC_KEY = 'APP_USR-61ebb75a-2d17-45e0-a1ae-8d2edf6cdd6c';
+const MP_PUBLIC_KEY = 'APP_USR-2b21ffb8-3cae-45fc-bb11-770e8dbb657c';
 
 function readCart() {
   try {
